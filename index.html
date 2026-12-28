@@ -403,7 +403,7 @@
       </div>
 
       <p class="text-[11px] text-slate-400">
-        Your old printed QR continues to work too (it will ask for your Secret Code).
+        Scanning inside this web app unlocks directly without a passcode.
       </p>
 
       <div class="grid grid-cols-2 gap-2.5">
@@ -1015,11 +1015,11 @@
         return;
       }
 
-      openDepositModal(boxId, key);
+      openDepositModal(boxId, key, true);
     }
 
     // Deposit Modal Logic
-    window.openDepositModal = function (boxId, scannedKey = null) {
+    window.openDepositModal = function (boxId, scannedKey = null, viaInAppScan = false) {
       const box = boxesMap[boxId];
       if (!box) {
         showToast("Money box not found.", "error");
@@ -1045,7 +1045,12 @@
       setupView.classList.add("hidden");
       unlockedView.classList.add("hidden");
 
-      if (!box.secretCode) {
+      if (viaInAppScan) {
+        badge.textContent = "Unlocked via In-App Scan";
+        badge.className = "text-[11px] font-semibold uppercase tracking-wider text-emerald-400";
+        unlockedView.classList.remove("hidden");
+        showToast("QR scanned — no passcode needed!", "info");
+      } else if (!box.secretCode) {
         badge.textContent = "Set PIN (Legacy Box)";
         badge.className = "text-[11px] font-semibold uppercase tracking-wider text-sky-400";
         setupView.classList.remove("hidden");
