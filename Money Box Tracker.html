@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Money Box Tracker</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              900: '#0f172a',
+              950: '#080d1a',
+            },
+            emerald: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              400: '#34d399',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- HTML5 QR Code Scanner Library -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- QR Code Generator Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    body {
+      background-color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    #inline-qr-reader {
+      border: none !important;
+      border-radius: 1rem;
+      overflow: hidden;
+    }
+    #inline-qr-reader video {
+      border-radius: 1rem;
+      object-fit: cover;
+      width: 100% !important;
+    }
+    #inline-qr-reader__scan_region img {
+      display: none;
+    }
+    @keyframes slideUpFade {
+      0% { opacity: 0; transform: translate(-50%, 16px); }
+      100% { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter {
+      animation: slideUpFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes sheetSlideUp {
+      0% { transform: translateY(100%); }
+      100% { transform: translateY(0); }
+    }
+    .sheet-enter {
+      animation: sheetSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+      <button onclick="switchTab('dashboard')" class="flex items-center gap-2.5 text-left focus:outline-none shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-sm shadow-emerald-600/20">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 19h6m-3-3v6" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9h18" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-slate-900 text-base leading-tight">Money Box</h1>
+          <p class="text-[10px] font-semibold text-emerald-600 tracking-wide uppercase">Realtime QR Tracker</p>
+        </div>
+      </button>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden sm:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+        <button id="dnav-dashboard" onclick="switchTab('dashboard')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-emerald-700 shadow-sm transition">Dashboard</button>
+        <button id="dnav-boxes" onclick="switchTab('boxes')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition">Boxes & QR</button>
+        <button id="dnav-history" onclick="switchTab('history')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition">History</button>
+      </nav>
+
+      <!-- Live Connection Status -->
+      <div id="db-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold shrink-0">
+        <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="db-status-text">Connecting</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-28 sm:pb-10 space-y-5">
+
+    <!-- Permission / DB Error Notice -->
+    <div id="permission-banner" class="hidden rounded-2xl bg-rose-50 border border-rose-200 p-4 text-rose-800">
+      <div class="flex items-start gap-3">
+        <svg class="w-5 h-5 text-rose-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <div class="text-xs leading-relaxed">
+          <p class="font-bold text-sm text-rose-900">Database Permission Error</p>
+          <p class="mt-0.5">Please check your <strong>Realtime Database Rules</strong> in the Firebase Console and ensure read/write access is allowed for <code>money_boxes</code> and <code>deposits</code>.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="space-y-6">
+      <!-- Total Savings Hero Card -->
+      <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-850 to-emerald-950 text-white p-6 shadow-xl shadow-slate-900/10">
+        <div class="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-emerald-500/20 blur-3xl pointer-events-none"></div>
+        <div class="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p class="text-emerald-300/90 text-xs font-semibold uppercase tracking-wider mb-1">Total Savings</p>
+            <h2 id="total-balance-display" class="font-display text-4xl sm:text-5xl font-extrabold tracking-tight">₹0</h2>
+            <p id="box-count-summary" class="text-slate-300 text-xs mt-2">0 money boxes</p>
+          </div>
+          <div class="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-emerald-200 text-xs font-medium">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            Deposit Only Mode
+          </div>
+        </div>
+      </div>
+
+      <!-- Prominent Inline QR Code Scanner Card -->
+      <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display font-bold text-slate-900 text-lg flex items-center gap-2">
+              <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10" />
+                </svg>
+              </span>
+              QR Code Scanner
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">Scan your Money Box QR sticker to view balance and add cash.</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="toggle-scanner-btn" onclick="toggleInlineScanner()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition active:scale-95 shadow-sm shadow-emerald-600/20">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span id="toggle-scanner-label">Start Scanner</span>
+            </button>
+
+            <label class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition cursor-pointer active:scale-95">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>Upload</span>
+              <input id="qr-file-input" type="file" accept="image/*" class="hidden" onchange="handleQrImageUpload(event)" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Scanner Viewport -->
+        <div id="scanner-viewport-wrap" class="hidden relative rounded-2xl overflow-hidden bg-slate-900 min-h-[240px] flex items-center justify-center">
+          <div id="inline-qr-reader" class="w-full"></div>
+        </div>
+
+        <!-- Hidden div required for html5-qrcode file scanning when camera isn't mounted -->
+        <div id="qr-file-reader-hidden" class="hidden"></div>
+
+        <p id="scanner-status-msg" class="hidden text-center text-xs font-semibold px-3 py-2 rounded-xl"></p>
+      </div>
+
+      <!-- Money Boxes List -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display font-bold text-slate-900 text-lg">Your Money Boxes</h3>
+          <button onclick="switchTab('boxes')" class="text-emerald-700 hover:text-emerald-800 text-sm font-semibold">
+            + Create New
+          </button>
+        </div>
+
+        <div id="dashboard-boxes-list" class="grid grid-cols-1 gap-3">
+          <!-- Populated in real-time from Realtime Database -->
+        </div>
+
+        <div id="dashboard-empty-state" class="hidden text-center py-12 px-6 bg-white rounded-3xl border border-dashed border-slate-300">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center mb-3">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+            </svg>
+          </div>
+          <h4 class="font-display font-bold text-slate-800">No money boxes yet</h4>
+          <p class="text-slate-500 text-sm mt-1 mb-5">Create your first Money Box to generate a QR sticker and start saving.</p>
+          <button onclick="switchTab('boxes')" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition">
+            Create First Money Box
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: BOXES & QR GENERATOR ==================== -->
+    <section id="view-boxes" class="hidden space-y-6">
+      <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm">
+        <h2 class="font-display font-bold text-slate-900 text-lg mb-1">Create New Money Box</h2>
+        <p class="text-xs text-slate-500 mb-4">Starts at ₹0. A unique QR code will be generated automatically for your physical box.</p>
+        <form onsubmit="handleCreateBox(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input id="new-box-name" type="text" required maxlength="40" placeholder="Box name (e.g. Travel Fund)" class="sm:col-span-1 px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm font-semibold text-slate-900" />
+          <div class="relative sm:col-span-1">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">₹</span>
+            <input id="new-box-target" type="number" min="1" step="1" placeholder="Goal amount (optional)" class="w-full pl-8 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm font-semibold text-slate-900" />
+          </div>
+          <button id="create-box-btn" type="submit" class="sm:col-span-1 px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition active:scale-95 whitespace-nowrap">
+            Create Box
+          </button>
+        </form>
+      </div>
+
+      <div class="space-y-3">
+        <h3 class="font-display font-bold text-slate-900 text-lg">My Boxes & QR Stickers</h3>
+        <div id="boxes-qr-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Populated in real-time from Realtime Database -->
+        </div>
+
+        <div id="boxes-empty-state" class="hidden text-center py-12 px-6 bg-white rounded-3xl border border-dashed border-slate-300">
+          <p class="text-slate-500 text-sm">You haven't created any Money Boxes yet.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: DEPOSIT HISTORY ==================== -->
+    <section id="view-history" class="hidden space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <h2 class="font-display font-bold text-slate-900 text-lg">Deposit History</h2>
+          <span id="history-count-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200/70 text-slate-700">0 deposits</span>
+        </div>
+
+        <select id="history-box-filter" onchange="renderHistory()" class="hidden px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-emerald-500">
+          <option value="all">All Money Boxes</option>
+        </select>
+      </div>
+
+      <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div id="history-list" class="divide-y divide-slate-100">
+          <!-- Populated in real-time from Realtime Database -->
+        </div>
+        <div id="history-empty-state" class="hidden text-center py-14 px-6">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <p class="font-display font-bold text-slate-700 text-sm">No deposits yet</p>
+          <p class="text-slate-400 text-xs mt-1">Scan a Money Box QR or tap "Add Money" on a box to record your first deposit.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/80">
+    <div class="grid grid-cols-3 h-16">
+      <button id="mnav-dashboard" onclick="switchTab('dashboard')" class="flex flex-col items-center justify-center gap-1 text-emerald-600 font-semibold text-[11px] transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+        <span>Dashboard</span>
+      </button>
+      <button id="mnav-boxes" onclick="switchTab('boxes')" class="flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-600 font-semibold text-[11px] transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h2v2h-2v-2zm4 0h2v2h-2v-2zm-4 4h6v2h-6v-2z" />
+        </svg>
+        <span>Boxes & QR</span>
+      </button>
+      <button id="mnav-history" onclick="switchTab('history')" class="flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-600 font-semibold text-[11px] transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>History</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL: QUICK DEPOSIT ==================== -->
+  <div id="deposit-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm">
+    <div class="sheet-enter bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <div>
+          <p class="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">Quick Deposit</p>
+          <h3 id="deposit-box-name" class="font-display font-bold text-slate-900 text-lg">Box Name</h3>
+        </div>
+        <button onclick="closeDepositModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <div class="rounded-2xl bg-emerald-50 border border-emerald-100 px-4 py-3 flex items-center justify-between">
+          <span class="text-xs font-semibold text-emerald-800">Current Balance</span>
+          <span id="deposit-current-balance" class="font-display font-extrabold text-xl text-emerald-700">₹0</span>
+        </div>
+
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">Quick Add Chips</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="setDepositAmount(10)" class="py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-sm font-bold text-slate-700 transition active:scale-95">+₹10</button>
+            <button type="button" onclick="setDepositAmount(20)" class="py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-sm font-bold text-slate-700 transition active:scale-95">+₹20</button>
+            <button type="button" onclick="setDepositAmount(50)" class="py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-sm font-bold text-slate-700 transition active:scale-95">+₹50</button>
+            <button type="button" onclick="setDepositAmount(100)" class="py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-sm font-bold text-slate-700 transition active:scale-95">+₹100</button>
+            <button type="button" onclick="setDepositAmount(200)" class="py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-sm font-bold text-slate-700 transition active:scale-95">+₹200</button>
+            <button type="button" onclick="setDepositAmount(500)" class="py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-sm font-bold text-slate-700 transition active:scale-95">+₹500</button>
+          </div>
+        </div>
+
+        <form onsubmit="handleConfirmDeposit(event)" class="space-y-4">
+          <div>
+            <label for="deposit-amount-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Amount (₹ INR)</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+              <input id="deposit-amount-input" type="number" min="1" step="1" required placeholder="Enter amount" class="w-full pl-8 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none font-bold text-slate-900" />
+            </div>
+          </div>
+
+          <div>
+            <label for="deposit-note-input" class="block text-xs font-semibold text-slate-600 mb-1.5">Note (Optional)</label>
+            <input id="deposit-note-input" type="text" maxlength="60" placeholder="Optional short note" class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none text-sm text-slate-900" />
+          </div>
+
+          <button id="confirm-deposit-btn" type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base transition active:scale-[0.98] shadow-md shadow-emerald-600/20">
+            Add Money
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: DELETE BOX CONFIRM ==================== -->
+  <div id="delete-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-slate-200 text-center">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
+      </div>
+      <h3 class="font-display font-bold text-slate-900 text-lg">Delete Money Box?</h3>
+      <p id="delete-modal-text" class="text-sm text-slate-500 mt-1 mb-5">This will permanently remove this box from Realtime Database.</p>
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="closeDeleteModal()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">Cancel</button>
+        <button id="confirm-delete-btn" onclick="executeDeleteBox()" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm transition">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-sm font-semibold shadow-xl flex items-center gap-2 whitespace-nowrap">
+    <span id="toast-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toast-message">Saved</span>
+  </div>
+
+  <!-- Firebase Realtime Database v10 Modular SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      push,
+      set,
+      remove,
+      onValue,
+      runTransaction
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    // Exact Firebase Realtime Database configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyD067GrBLEZN7AO4HRAOj0H8eZGze5WCDg",
+      authDomain: "money-box-9bbe0.firebaseapp.com",
+      databaseURL: "https://money-box-9bbe0-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "money-box-9bbe0",
+      storageBucket: "money-box-9bbe0.firebasestorage.app",
+      messagingSenderId: "1094149037109",
+      appId: "1:1094149037109:web:fb66ca86c179bc3daea57c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const boxesRef = ref(db, 'money_boxes');
+    const depositsRef = ref(db, 'deposits');
+
+    // In-memory state (NO localStorage, NO sessionStorage)
+    let boxes = [];
+    let deposits = [];
+    let selectedBoxId = null;
+    let boxIdToDelete = null;
+    let html5QrScanner = null;
+    let isScannerRunning = false;
+    let toastTimeout = null;
+
+    // Helpers
+    function formatINR(amount) {
+      const num = Number(amount) || 0;
+      return '₹' + num.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[s]));
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const dot = document.getElementById('toast-dot');
+      document.getElementById('toast-message').textContent = msg;
+      dot.className = isError ? 'w-2 h-2 rounded-full bg-rose-400' : 'w-2 h-2 rounded-full bg-emerald-400';
+      toast.classList.remove('hidden', 'toast-enter');
+      void toast.offsetWidth;
+      toast.classList.add('toast-enter');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => toast.classList.add('hidden'), 2800);
+    }
+
+    function setDbStatus(state, label) {
+      const dot = document.getElementById('db-status-dot');
+      const text = document.getElementById('db-status-text');
+      const pill = document.getElementById('db-status-pill');
+      if (state === 'live') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0';
+      } else if (state === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-semibold shrink-0';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold shrink-0';
+      }
+      text.textContent = label;
+    }
+
+    function handleDbError(err) {
+      console.error('Realtime DB error:', err);
+      setDbStatus('error', 'Error');
+      const msg = (err && err.message ? err.message : '').toLowerCase();
+      if (msg.includes('permission')) {
+        document.getElementById('permission-banner').classList.remove('hidden');
+      }
+      showToast('Database error. Check rules.', true);
+    }
+
+    // ==================== REALTIME LISTENERS ====================
+    const connectedRef = ref(db, '.info/connected');
+    onValue(connectedRef, (snap) => {
+      if (snap.val() === true) {
+        setDbStatus('live', 'Live');
+      } else {
+        setDbStatus('connecting', 'Connecting');
+      }
+    });
+
+    onValue(
+      boxesRef,
+      (snapshot) => {
+        document.getElementById('permission-banner').classList.add('hidden');
+        const data = snapshot.val();
+        if (data) {
+          boxes = Object.entries(data).map(([id, val]) => ({
+            id,
+            name: val.name || 'Money Box',
+            balance: Number(val.balance) || 0,
+            target: val.target ? Number(val.target) : null,
+            createdAt: val.createdAt || ''
+          }));
+          boxes.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        } else {
+          boxes = [];
+        }
+        renderDashboard();
+        renderBoxesQR();
+        updateHistoryFilterOptions();
+        renderHistory();
+        // If deposit modal is open, refresh its live balance display
+        if (selectedBoxId) {
+          const activeBox = boxes.find(b => b.id === selectedBoxId);
+          if (activeBox) {
+            document.getElementById('deposit-current-balance').textContent = formatINR(activeBox.balance);
+          }
+        }
+      },
+      handleDbError
+    );
+
+    onValue(
+      depositsRef,
+      (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+          deposits = Object.entries(data).map(([id, val]) => ({
+            id,
+            boxId: val.boxId || '',
+            boxName: val.boxName || 'Money Box',
+            amount: Number(val.amount) || 0,
+            note: val.note || '',
+            createdAt: val.createdAt || ''
+          }));
+          deposits.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        } else {
+          deposits = [];
+        }
+        renderHistory();
+      },
+      handleDbError
+    );
+
+    // ==================== NAVIGATION ====================
+    window.switchTab = function(tab) {
+      const views = ['dashboard', 'boxes', 'history'];
+      views.forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== tab);
+        const mBtn = document.getElementById(`mnav-${v}`);
+        const dBtn = document.getElementById(`dnav-${v}`);
+        if (v === tab) {
+          if (mBtn) mBtn.className = 'flex flex-col items-center justify-center gap-1 text-emerald-600 font-semibold text-[11px] transition';
+          if (dBtn) dBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-emerald-700 shadow-sm transition';
+        } else {
+          if (mBtn) mBtn.className = 'flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-600 font-semibold text-[11px] transition';
+          if (dBtn) dBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition';
+        }
+      });
+      if (tab !== 'dashboard' && isScannerRunning) {
+        stopInlineScanner();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    // ==================== RENDER: DASHBOARD ====================
+    function renderDashboard() {
+      const total = boxes.reduce((sum, b) => sum + (Number(b.balance) || 0), 0);
+      document.getElementById('total-balance-display').textContent = formatINR(total);
+      document.getElementById('box-count-summary').textContent =
+        boxes.length === 1 ? '1 money box' : `${boxes.length} money boxes`;
+
+      const listEl = document.getElementById('dashboard-boxes-list');
+      const emptyEl = document.getElementById('dashboard-empty-state');
+
+      if (boxes.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.innerHTML = boxes.map(box => {
+        const hasTarget = box.target && box.target > 0;
+        const pct = hasTarget ? Math.min(100, Math.round((box.balance / box.target) * 100)) : 0;
+        return `
+          <div onclick="openDepositModal('${escapeHtml(box.id)}')" class="cursor-pointer bg-white hover:border-emerald-300 rounded-2xl border border-slate-200/80 p-4 shadow-sm transition active:scale-[0.99] space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <h4 class="font-display font-bold text-slate-900 text-base truncate">${escapeHtml(box.name)}</h4>
+                <p class="font-display font-extrabold text-2xl text-emerald-700 mt-0.5">${formatINR(box.balance)}</p>
+              </div>
+              <button type="button" onclick="event.stopPropagation(); openDepositModal('${escapeHtml(box.id)}')" class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition active:scale-95 shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                Add Money
+              </button>
+            </div>
+            ${hasTarget ? `
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                  <span>Goal: ${formatINR(box.target)}</span>
+                  <span class="text-emerald-600">${pct}%</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== RENDER: BOXES & QR ====================
+    function renderBoxesQR() {
+      const gridEl = document.getElementById('boxes-qr-grid');
+      const emptyEl = document.getElementById('boxes-empty-state');
+
+      if (boxes.length === 0) {
+        gridEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      gridEl.innerHTML = boxes.map(box => `
+        <div class="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex flex-col items-center text-center">
+          <div class="w-full flex items-start justify-between gap-2 mb-3">
+            <div class="text-left min-w-0">
+              <h4 class="font-display font-bold text-slate-900 text-base truncate">${escapeHtml(box.name)}</h4>
+              <p class="font-display font-bold text-emerald-600 text-sm">${formatINR(box.balance)}${box.target ? ` <span class="text-slate-400 font-medium text-xs">/ ${formatINR(box.target)}</span>` : ''}</p>
+            </div>
+            <button onclick="openDeleteModal('${escapeHtml(box.id)}')" class="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition" title="Delete Box">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+
+          <div id="qr-container-${escapeHtml(box.id)}" class="p-3 rounded-2xl border-2 border-dashed border-slate-200 bg-white mb-4"></div>
+
+          <div class="grid grid-cols-2 gap-2 w-full">
+            <button onclick="downloadBoxQR('${escapeHtml(box.id)}')" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition active:scale-95">
+              Download QR
+            </button>
+            <button onclick="printBoxQR('${escapeHtml(box.id)}')" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition active:scale-95">
+              Print QR
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      if (typeof QRCode !== 'undefined') {
+        boxes.forEach(box => {
+          const el = document.getElementById(`qr-container-${box.id}`);
+          if (el) {
+            el.innerHTML = '';
+            new QRCode(el, {
+              text: box.id,
+              width: 140,
+              height: 140,
+              colorDark: '#0f172a',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.H
+            });
+          }
+        });
+      }
+    }
+
+    // ==================== RENDER: HISTORY ====================
+    function updateHistoryFilterOptions() {
+      const select = document.getElementById('history-box-filter');
+      if (boxes.length === 0) {
+        select.classList.add('hidden');
+        select.value = 'all';
+        return;
+      }
+      const prev = select.value;
+      select.classList.remove('hidden');
+      select.innerHTML = '<option value="all">All Money Boxes</option>' +
+        boxes.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('');
+      if (boxes.some(b => b.id === prev) || prev === 'all') {
+        select.value = prev;
+      } else {
+        select.value = 'all';
+      }
+    }
+
+    window.renderHistory = function() {
+      const listEl = document.getElementById('history-list');
+      const emptyEl = document.getElementById('history-empty-state');
+      const badge = document.getElementById('history-count-badge');
+      const filterVal = document.getElementById('history-box-filter').value || 'all';
+
+      const filtered = filterVal === 'all'
+        ? deposits
+        : deposits.filter(d => d.boxId === filterVal);
+
+      badge.textContent = filtered.length === 1 ? '1 deposit' : `${filtered.length} deposits`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.innerHTML = filtered.map(dep => {
+        const dateStr = dep.createdAt
+          ? new Date(dep.createdAt).toLocaleString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit'
+            })
+          : '';
+        return `
+          <div class="px-5 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 shrink-0 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(dep.boxName)}</p>
+                ${dep.note ? `<p class="text-xs text-slate-600 truncate">${escapeHtml(dep.note)}</p>` : ''}
+                <p class="text-[11px] text-slate-400 mt-0.5">${dateStr}</p>
+              </div>
+            </div>
+            <span class="shrink-0 font-display font-extrabold text-base text-emerald-600">+${formatINR(dep.amount)}</span>
+          </div>
+        `;
+      }).join('');
+    };
+
+    // ==================== CREATE BOX ====================
+    window.handleCreateBox = async function(e) {
+      e.preventDefault();
+      const nameInput = document.getElementById('new-box-name');
+      const targetInput = document.getElementById('new-box-target');
+      const name = nameInput.value.trim();
+      const targetVal = targetInput.value ? Math.round(Number(targetInput.value)) : null;
+
+      if (!name) return;
+
+      const btn = document.getElementById('create-box-btn');
+      btn.disabled = true;
+      btn.textContent = 'Creating...';
+
+      try {
+        const newBoxRef = push(boxesRef);
+        await set(newBoxRef, {
+          name,
+          balance: 0,
+          target: targetVal && targetVal > 0 ? targetVal : null,
+          createdAt: new Date().toISOString()
+        });
+        nameInput.value = '';
+        targetInput.value = '';
+        showToast(`Created "${name}"`);
+      } catch (err) {
+        handleDbError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Box';
+      }
+    };
+
+    // ==================== DELETE BOX ====================
+    window.openDeleteModal = function(boxId) {
+      const box = boxes.find(b => b.id === boxId);
+      if (!box) return;
+      boxIdToDelete = boxId;
+      document.getElementById('delete-modal-text').textContent = `Permanently delete "${box.name}"?`;
+      document.getElementById('delete-modal').classList.remove('hidden');
+    };
+
+    window.closeDeleteModal = function() {
+      boxIdToDelete = null;
+      document.getElementById('delete-modal').classList.add('hidden');
+    };
+
+    window.executeDeleteBox = async function() {
+      if (!boxIdToDelete) return;
+      try {
+        await remove(ref(db, `money_boxes/${boxIdToDelete}`));
+        closeDeleteModal();
+        showToast('Money box deleted');
+      } catch (err) {
+        handleDbError(err);
+      }
+    };
+
+    // ==================== DEPOSIT MODAL & TRANSACTION ====================
+    window.openDepositModal = function(boxId) {
+      const box = boxes.find(b => b.id === boxId);
+      if (!box) {
+        showToast('Money box not found', true);
+        return;
+      }
+      selectedBoxId = box.id;
+      document.getElementById('deposit-box-name').textContent = box.name;
+      document.getElementById('deposit-current-balance').textContent = formatINR(box.balance);
+      document.getElementById('deposit-amount-input').value = '';
+      document.getElementById('deposit-note-input').value = '';
+      document.getElementById('deposit-modal').classList.remove('hidden');
+    };
+
+    window.closeDepositModal = function() {
+      selectedBoxId = null;
+      document.getElementById('deposit-modal').classList.add('hidden');
+    };
+
+    window.setDepositAmount = function(amt) {
+      const input = document.getElementById('deposit-amount-input');
+      input.value = amt;
+      input.focus();
+    };
+
+    window.handleConfirmDeposit = async function(e) {
+      e.preventDefault();
+      if (!selectedBoxId) return;
+
+      const box = boxes.find(b => b.id === selectedBoxId);
+      if (!box) return;
+
+      const amount = Math.round(Number(document.getElementById('deposit-amount-input').value));
+      const note = document.getElementById('deposit-note-input').value.trim();
+
+      if (!amount || amount <= 0) {
+        showToast('Enter a valid amount', true);
+        return;
+      }
+
+      const btn = document.getElementById('confirm-deposit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      try {
+        const balanceRef = ref(db, `money_boxes/${box.id}/balance`);
+        await runTransaction(balanceRef, (currentBalance) => {
+          return (Number(currentBalance) || 0) + amount;
+        });
+
+        const newDepositRef = push(depositsRef);
+        await set(newDepositRef, {
+          boxId: box.id,
+          boxName: box.name,
+          amount,
+          note: note || '',
+          createdAt: new Date().toISOString()
+        });
+
+        closeDepositModal();
+        showToast(`Added ${formatINR(amount)} to ${box.name}!`);
+      } catch (err) {
+        handleDbError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Add Money';
+      }
+    };
+
+    // ==================== QR DOWNLOAD & PRINT ====================
+    window.downloadBoxQR = function(boxId) {
+      const box = boxes.find(b => b.id === boxId);
+      const container = document.getElementById(`qr-container-${boxId}`);
+      if (!box || !container) return;
+      const img = container.querySelector('img');
+      const canvas = container.querySelector('canvas');
+      const dataUrl = img && img.src ? img.src : (canvas ? canvas.toDataURL('image/png') : null);
+      if (!dataUrl) {
+        showToast('QR code not ready yet', true);
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `${box.name.replace(/\s+/g, '_')}-QR.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast('QR sticker downloaded');
+    };
+
+    window.printBoxQR = function(boxId) {
+      const box = boxes.find(b => b.id === boxId);
+      const container = document.getElementById(`qr-container-${boxId}`);
+      if (!box || !container) return;
+      const img = container.querySelector('img');
+      const canvas = container.querySelector('canvas');
+      const dataUrl = img && img.src ? img.src : (canvas ? canvas.toDataURL('image/png') : null);
+      if (!dataUrl) return;
+
+      const win = window.open('', '_blank', 'width=420,height=520');
+      if (!win) {
+        showToast('Please allow popups to print', true);
+        return;
+      }
+      win.document.write(`
+        <html>
+          <head><title>Print QR - ${escapeHtml(box.name)}</title></head>
+          <body style="font-family:sans-serif;display:flex;justify-content:center;align-items:center;min-height:90vh;margin:0;">
+            <div style="text-align:center;border:2px dashed #64748b;padding:28px;border-radius:16px;">
+              <h2 style="margin:0 0 12px 0;color:#0f172a;">${escapeHtml(box.name)}</h2>
+              <img src="${dataUrl}" style="width:190px;height:190px;" />
+              <p style="margin:12px 0 0 0;font-size:12px;color:#64748b;">Scan with Money Box Tracker</p>
+            </div>
+            <script>window.onload=function(){window.print();window.close();}<\/script>
+          </body>
+        </html>
+      `);
+      win.document.close();
+    };
+
+    // ==================== INLINE QR SCANNER & IMAGE UPLOAD ====================
+    function showScannerMessage(text, isError = false) {
+      const el = document.getElementById('scanner-status-msg');
+      el.textContent = text;
+      el.className = isError
+        ? 'text-center text-xs font-semibold px-3 py-2 rounded-xl bg-rose-50 text-rose-700'
+        : 'text-center text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700';
+      el.classList.remove('hidden');
+    }
+
+    function handleDecodedQr(decodedText) {
+      const scannedId = decodedText.trim();
+      const foundBox = boxes.find(b => b.id === scannedId);
+      if (foundBox) {
+        showScannerMessage(`Matched: ${foundBox.name}`, false);
+        if (isScannerRunning) stopInlineScanner();
+        openDepositModal(foundBox.id);
+      } else {
+        showScannerMessage('QR code does not match any Money Box in your database.', true);
+      }
+    }
+
+    window.toggleInlineScanner = function() {
+      if (isScannerRunning) {
+        stopInlineScanner();
+      } else {
+        startInlineScanner();
+      }
+    };
+
+    function startInlineScanner() {
+      if (typeof Html5Qrcode === 'undefined') {
+        showScannerMessage('QR scanner library failed to load.', true);
+        return;
+      }
+
+      document.getElementById('scanner-viewport-wrap').classList.remove('hidden');
+      document.getElementById('scanner-status-msg').classList.add('hidden');
+      const btn = document.getElementById('toggle-scanner-btn');
+      const label = document.getElementById('toggle-scanner-label');
+
+      try {
+        if (!html5QrScanner) {
+          html5QrScanner = new Html5Qrcode('inline-qr-reader');
+        }
+        html5QrScanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => handleDecodedQr(decodedText),
+          () => {}
+        ).then(() => {
+          isScannerRunning = true;
+          label.textContent = 'Stop Scanner';
+          btn.classList.replace('bg-emerald-600', 'bg-slate-800');
+          btn.classList.replace('hover:bg-emerald-700', 'hover:bg-slate-900');
+        }).catch((err) => {
+          console.warn('Camera start error:', err);
+          document.getElementById('scanner-viewport-wrap').classList.add('hidden');
+          showScannerMessage('Camera unavailable. Allow camera permission or use Upload instead.', true);
+        });
+      } catch (err) {
+        document.getElementById('scanner-viewport-wrap').classList.add('hidden');
+        showScannerMessage('Could not start camera scanner.', true);
+      }
+    }
+
+    function stopInlineScanner() {
+      const btn = document.getElementById('toggle-scanner-btn');
+      const label = document.getElementById('toggle-scanner-label');
+      if (html5QrScanner && isScannerRunning) {
+        html5QrScanner.stop().then(() => {
+          isScannerRunning = false;
+          label.textContent = 'Start Scanner';
+          btn.classList.replace('bg-slate-800', 'bg-emerald-600');
+          btn.classList.replace('hover:bg-slate-900', 'hover:bg-emerald-700');
+          document.getElementById('scanner-viewport-wrap').classList.add('hidden');
+        }).catch(() => {
+          isScannerRunning = false;
+          label.textContent = 'Start Scanner';
+          document.getElementById('scanner-viewport-wrap').classList.add('hidden');
+        });
+      }
+    }
+
+    window.handleQrImageUpload = function(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (typeof Html5Qrcode === 'undefined') {
+        showScannerMessage('QR library not loaded.', true);
+        return;
+      }
+      const fileScanner = new Html5Qrcode('qr-file-reader-hidden');
+      fileScanner.scanFile(file, true)
+        .then((decodedText) => {
+          handleDecodedQr(decodedText);
+          fileScanner.clear();
+        })
+        .catch(() => {
+          showScannerMessage('No valid QR code found in that image.', true);
+          try { fileScanner.clear(); } catch (_) {}
+        });
+      e.target.value = '';
+    };
+  </script>
+</body>
+</html>
