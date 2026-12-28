@@ -415,6 +415,12 @@
     const boxesRef = ref(db, 'money_boxes');
     const depositsRef = ref(db, 'deposits');
 
+    // Live GitHub Pages URL used for deep-link QR codes
+    const SITE_BASE_URL = "https://albin-2011.github.io/money-box/";
+
+    // Check if the page was opened via a QR deep link (?box=BOX_ID)
+    let pendingBoxId = new URLSearchParams(window.location.search).get("box");
+
     // In-memory state (NO localStorage, NO sessionStorage)
     let boxes = [];
     let deposits = [];
@@ -425,6 +431,29 @@
     let toastTimeout = null;
 
     // Helpers
+    function getBoxQrUrl(boxId) {
+      return `${SITE_BASE_URL}?box=${encodeURIComponent(boxId)}`;
+    }
+
+    function extractBoxIdFromScan(decodedText) {
+      const trimmed = (decodedText || '').trim();
+      if (!trimmed) return '';
+      try {
+        const parsed = new URL(trimmed);
+        const boxParam = parsed.searchParams.get('box');
+        if (boxParam) return boxParam;
+      } catch (_) {
+        // Fallback if text is not a full URL (legacy raw Box ID)
+      }
+      if (trimmed.includes('?box=')) {
+        const queryPart = trimmed.split('?')[1];
+        const params = new URLSearchParams(queryPart);
+        const boxParam = params.get('box');
+        if (boxParam) return boxParam;
+      }
+      return trimmed;
+    }
+
     function formatINR(amount) {
       const num = Number(amount) || 0;
       return '₹' + num.toLocaleString('en-IN', { maximumFractionDigits: 0 });
@@ -510,6 +539,22 @@
         renderBoxesQR();
         updateHistoryFilterOptions();
         renderHistory();
+
+        // Handle deep-link auto-open once initial money_boxes snapshot loads
+        if (pendingBoxId) {
+          const targetId = pendingBoxId;
+          pendingBoxId = null;
+          // Clean the ?box= query parameter from the address bar so refresh won't re-open it
+          window.history.replaceState({}, document.title, window.location.pathname);
+
+          const matchedBox = boxes.find(b => b.id === targetId);
+          if (matchedBox) {
+            openDepositModal(matchedBox.id);
+          } else {
+            showToast('Money box not found for this QR code', true);
+          }
+        }
+
         // If deposit modal is open, refresh its live balance display
         if (selectedBoxId) {
           const activeBox = boxes.find(b => b.id === selectedBoxId);
@@ -639,8 +684,8 @@
               </svg>
             </button>
           </div>
-
-          <div id="qr-container-${escapeHtml(box.id)}" class="p-3 rounded-2xl border-2 border-dashed border-slate-200 bg-white mb-4"></div>
+          <div id="qr-container-${escapeHtml(box.id)}" class="p-3 rounded-2xl border-2 border-dashed border-slate-200 bg-white mb-2"></div>
+          <p class="text-[11px] font-semibold text-slate-400 mb-4">Scan with Camera or App</p>
 
           <div class="grid grid-cols-2 gap-2 w-full">
             <button onclick="downloadBoxQR('${escapeHtml(box.id)}')" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition active:scale-95">
@@ -659,7 +704,7 @@
           if (el) {
             el.innerHTML = '';
             new QRCode(el, {
-              text: box.id,
+              text: getBoxQrUrl(box.id),
               width: 140,
               height: 140,
               colorDark: '#0f172a',
@@ -909,7 +954,7 @@
             <div style="text-align:center;border:2px dashed #64748b;padding:28px;border-radius:16px;">
               <h2 style="margin:0 0 12px 0;color:#0f172a;">${escapeHtml(box.name)}</h2>
               <img src="${dataUrl}" style="width:190px;height:190px;" />
-              <p style="margin:12px 0 0 0;font-size:12px;color:#64748b;">Scan with Money Box Tracker</p>
+              <p style="margin:12px 0 0 0;font-size:12px;color:#64748b;">Scan with Camera or Money Box App</p>
             </div>
             <script>window.onload=function(){window.print();window.close();}<\/script>
           </body>
@@ -929,7 +974,7 @@
     }
 
     function handleDecodedQr(decodedText) {
-      const scannedId = decodedText.trim();
+      const scannedId = extractBoxIdFromScan(decodedText);
       const foundBox = boxes.find(b => b.id === scannedId);
       if (foundBox) {
         showScannerMessage(`Matched: ${foundBox.name}`, false);
