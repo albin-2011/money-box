@@ -403,7 +403,7 @@
       </div>
 
       <p class="text-[11px] text-slate-400">
-        Scanning inside this web app unlocks directly without a passcode.
+        Scanning inside this web app unlocks directly; Google Lens / Phone Camera asks for your PIN.
       </p>
 
       <div class="grid grid-cols-2 gap-2.5">
@@ -616,7 +616,7 @@
           const pct = goal > 0 ? Math.min(100, Math.round((bal / goal) * 100)) : 0;
           const hasPin = Boolean(b.secretCode);
           return `
-            <button onclick="openDepositModal('${escapeHtml(id)}', null)"
+            <button onclick="openDepositModal('${escapeHtml(id)}', null, false)"
               class="w-full text-left rounded-2xl bg-slate-900 hover:bg-slate-800/90 border border-slate-800 p-4 transition active:scale-[0.99]">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
@@ -688,7 +688,7 @@
                 </div>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button onclick="openDepositModal('${escapeHtml(id)}', null)"
+                <button onclick="openDepositModal('${escapeHtml(id)}', null, false)"
                   class="flex-1 min-w-[90px] py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/25 text-xs font-bold transition">
                   Add Money
                 </button>
@@ -836,11 +836,11 @@
       if (deepLinkHandled || !boxesLoaded) return;
       const params = new URLSearchParams(window.location.search);
       const boxId = params.get("box") || params.get("id");
-      const key = params.get("key");
       if (boxId) {
         deepLinkHandled = true;
         if (boxesMap[boxId]) {
-          openDepositModal(boxId, key ? key.trim() : null);
+          // Always require passcode when opened via Google Lens / Phone Camera
+          openDepositModal(boxId, null, false);
         } else {
           showToast("Scanned money box was not found.", "error");
         }
@@ -1011,10 +1011,11 @@
       }
 
       if (!boxId || !boxesMap[boxId]) {
-        showToast(`No matching box found for QR.`, "error");
+        showToast("No matching box found for QR.", "error");
         return;
       }
 
+      // In-app scan unlocks directly without passcode
       openDepositModal(boxId, key, true);
     }
 
@@ -1054,18 +1055,11 @@
         badge.textContent = "Set PIN (Legacy Box)";
         badge.className = "text-[11px] font-semibold uppercase tracking-wider text-sky-400";
         setupView.classList.remove("hidden");
-      } else if (scannedKey && scannedKey === box.secretCode) {
-        badge.textContent = "Unlocked via QR";
-        badge.className = "text-[11px] font-semibold uppercase tracking-wider text-emerald-400";
-        unlockedView.classList.remove("hidden");
-        showToast("QR verified — ready to deposit!", "info");
       } else {
         badge.textContent = "Locked";
         badge.className = "text-[11px] font-semibold uppercase tracking-wider text-amber-400";
         document.getElementById("deposit-lock-message").textContent =
-          scannedKey && scannedKey !== box.secretCode
-            ? "Scanned QR key did not match. Enter the Secret Code to unlock."
-            : "Enter this box's Secret Code / PIN to unlock deposits.";
+          "Enter this box's Secret Code / PIN to unlock deposits.";
         lockedView.classList.remove("hidden");
       }
 
@@ -1274,9 +1268,8 @@
       const container = document.getElementById("qr-canvas-container");
       container.innerHTML = "";
 
-      const qrUrl = box.secretCode
-        ? `${BASE_URL}?box=${encodeURIComponent(boxId)}&key=${encodeURIComponent(box.secretCode)}`
-        : `${BASE_URL}?box=${encodeURIComponent(boxId)}`;
+      // Do not embed secretCode in QR URL so external scans ask for PIN
+      const qrUrl = `${BASE_URL}?box=${encodeURIComponent(boxId)}`;
 
       new QRCode(container, {
         text: qrUrl,
